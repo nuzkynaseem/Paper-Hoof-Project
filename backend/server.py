@@ -391,17 +391,17 @@ class BookingResponse(BaseModel):
     budget: Optional[str] = ""
     hearAbout: Optional[str] = ""
     referrer: Optional[str] = ""
-    firstName: str
-    lastName: str
-    email: str
+    firstName: Optional[str] = ""
+    lastName: Optional[str] = ""
+    email: Optional[str] = ""
     phone: Optional[str] = ""
     company: Optional[str] = ""
     instagram: Optional[str] = ""
-    dateStr: str
-    timeSlot: str
+    dateStr: Optional[str] = ""
+    timeSlot: Optional[str] = ""
     notes: Optional[str] = ""
     status: Optional[str] = "pending"
-    createdAt: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+    createdAt: Optional[datetime] = Field(default_factory=lambda: datetime.now(timezone.utc))
     gcalResult: Optional[dict] = None
 
 class WorkScopePill(BaseModel):
@@ -1452,13 +1452,39 @@ async def update_socials(data: SocialsSettings, user_data: dict = Depends(verify
 @api_router.get("/bookings", response_model=List[BookingResponse])
 async def get_all_bookings(user_data: dict = Depends(verify_token)):
     bookings = await db.bookings.find({}, {"_id": 0}).sort("createdAt", -1).to_list(500)
-    for check in bookings:
-        if isinstance(check.get('createdAt'), str):
-            try:
-                check['createdAt'] = datetime.fromisoformat(check['createdAt'])
-            except Exception:
-                pass
-    return [BookingResponse(**b) for b in bookings]
+    safe_bookings = []
+    for b in bookings:
+        try:
+            created_at = b.get('createdAt')
+            if isinstance(created_at, str):
+                try:
+                    b['createdAt'] = datetime.fromisoformat(created_at)
+                except Exception:
+                    b['createdAt'] = datetime.now(timezone.utc)
+            elif not isinstance(created_at, datetime):
+                b['createdAt'] = datetime.now(timezone.utc)
+            safe_bookings.append(BookingResponse(**b))
+        except Exception as err:
+            logger.warning(f"Error parsing booking record {b.get('id')}: {err}")
+            safe_bookings.append(BookingResponse(
+                id=str(b.get("id") or uuid.uuid4()),
+                firstName=str(b.get("firstName") or ""),
+                lastName=str(b.get("lastName") or ""),
+                email=str(b.get("email") or ""),
+                phone=str(b.get("phone") or ""),
+                company=str(b.get("company") or ""),
+                instagram=str(b.get("instagram") or ""),
+                service=str(b.get("service") or ""),
+                budget=str(b.get("budget") or ""),
+                hearAbout=str(b.get("hearAbout") or ""),
+                referrer=str(b.get("referrer") or ""),
+                dateStr=str(b.get("dateStr") or ""),
+                timeSlot=str(b.get("timeSlot") or ""),
+                notes=str(b.get("notes") or ""),
+                status=str(b.get("status") or "pending"),
+                gcalResult=b.get("gcalResult") if isinstance(b.get("gcalResult"), dict) else None
+            ))
+    return safe_bookings
 
 @api_router.patch("/bookings/{booking_id}/status")
 async def update_booking_status(booking_id: str, status: str = Query(...), user_data: dict = Depends(verify_token)):
@@ -1466,6 +1492,27 @@ async def update_booking_status(booking_id: str, status: str = Query(...), user_
     if res.matched_count == 0:
         raise HTTPException(status_code=404, detail="Booking not found")
     return {"status": "updated", "id": booking_id, "newStatus": status}
+
+@api_router.post("/bookings/{booking_id}/sync-calendar")
+async def sync_booking_calendar(booking_id: str, user_data: dict = Depends(verify_token)):
+    """Manually or automatically sync an individual booking to paperhoof@gmail.com Google Calendar."""
+    booking = await db.bookings.find_one({"id": booking_id})
+    if not booking:
+        raise HTTPException(status_code=404, detail="Booking not found")
+
+    gcal_res = create_google_calendar_event(booking)
+    if not gcal_res or gcal_res.get("status") in ["saved_without_gcal_creds", "error", "gcal_library_not_installed"]:
+        error_msg = gcal_res.get("message") if gcal_res else "Credentials not found"
+        raise HTTPException(
+            status_code=500,
+            detail=f"Calendar sync failed: {error_msg}. Check Google Calendar credentials."
+        )
+
+    await db.bookings.update_one(
+        {"id": booking_id},
+        {"$set": {"gcalResult": gcal_res}}
+    )
+    return {"status": "synced", "id": booking_id, "gcalResult": gcal_res}
 
 # --- MIGRATION ROUTE: Run once to fix existing data ---
 @api_router.post("/migrate")

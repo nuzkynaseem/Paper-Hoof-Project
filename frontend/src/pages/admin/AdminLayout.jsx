@@ -31,6 +31,52 @@ import AdminTeamMembers from "./AdminTeamMembers";
 import ChangePasswordModal from "./ChangePasswordModal";
 import "./AdminLayout.css";
 
+// ─── Tab Error Boundary ────────────────────────────────────────────────────────
+class TabErrorBoundary extends React.Component {
+  constructor(props) {
+    super(props);
+    this.state = { hasError: false, error: null };
+  }
+  static getDerivedStateFromError(error) {
+    return { hasError: true, error };
+  }
+  componentDidCatch(error, errorInfo) {
+    console.error("Admin tab error caught by boundary:", error, errorInfo);
+  }
+  render() {
+    if (this.state.hasError) {
+      return (
+        <div className="p-8 max-w-lg mx-auto my-12 bg-white rounded-2xl border border-red-200 shadow-sm text-center">
+          <div className="w-12 h-12 mx-auto mb-4 rounded-full bg-red-50 text-red-600 flex items-center justify-center">
+            <AlertCircle className="w-6 h-6" />
+          </div>
+          <h2 className="text-lg font-bold text-[#123524] mb-2">Something went wrong</h2>
+          <p className="text-xs text-gray-500 mb-6">
+            An unexpected error occurred while displaying this section.
+          </p>
+          <div className="flex items-center justify-center gap-3">
+            <button
+              type="button"
+              onClick={() => this.setState({ hasError: false })}
+              className="px-4 py-2 bg-[#123524] text-white rounded-xl text-xs font-bold hover:bg-[#1b4332] transition-colors cursor-pointer"
+            >
+              Try Again
+            </button>
+            <button
+              type="button"
+              onClick={() => window.location.reload()}
+              className="px-4 py-2 bg-gray-100 text-gray-700 rounded-xl text-xs font-bold hover:bg-gray-200 transition-colors cursor-pointer"
+            >
+              Reload Page
+            </button>
+          </div>
+        </div>
+      );
+    }
+    return this.props.children;
+  }
+}
+
 // ─── Toast Notification Component ─────────────────────────────────────────────
 function ToastContainer({ toasts, onDismiss }) {
   return (
@@ -127,6 +173,28 @@ export default function AdminLayout() {
         setUser({ name: "Paper Hoof Team", email: "paperhoof@gmail.com", role: "super_admin" });
       }
     }
+
+    // Verify token validity with backend to ensure session is active
+    fetch(`${API_BASE}/auth/me`, {
+      headers: { Authorization: `Bearer ${token}` },
+    })
+      .then((res) => {
+        if (res.status === 401) {
+          localStorage.removeItem("paperhoof_admin_token");
+          localStorage.removeItem("paperhoof_admin_user");
+          navigate("/admin/login");
+        } else if (res.ok) {
+          return res.json();
+        }
+      })
+      .then((userData) => {
+        if (userData) {
+          setUser(userData);
+          localStorage.setItem("paperhoof_admin_user", JSON.stringify(userData));
+        }
+      })
+      .catch(() => {});
+
     fetchProjects();
     fetchWorkScopes();
   }, [token, navigate]);
@@ -350,30 +418,32 @@ export default function AdminLayout() {
 
         {/* Page Content */}
         <main className="admin-content-padding">
-          {activeTab === "overview" && (
-            <AdminDashboardOverview
-              projects={projects}
-              onNavigateTab={(tabId) => setActiveTab(tabId)}
-              onProjectsChange={fetchProjects}
-              showToast={showToast}
-            />
-          )}
-          {activeTab === "projects" && (
-            <AdminProjects
-              projects={projects}
-              onProjectsChange={fetchProjects}
-              workScopes={workScopes}
-              showToast={showToast}
-            />
-          )}
-          {activeTab === "workscopes" && <AdminWorkScopes showToast={showToast} />}
-          {activeTab === "homepage" && <AdminHomepage showToast={showToast} />}
-          {activeTab === "brandreview" && <AdminBrandReviewCards showToast={showToast} />}
-          {activeTab === "socials" && <AdminSocials showToast={showToast} />}
-          {activeTab === "bookings" && <AdminBookings showToast={showToast} />}
-          {activeTab === "team" && isSuperAdmin && (
-            <AdminTeamMembers showToast={showToast} currentUser={user} />
-          )}
+          <TabErrorBoundary>
+            {activeTab === "overview" && (
+              <AdminDashboardOverview
+                projects={projects}
+                onNavigateTab={(tabId) => setActiveTab(tabId)}
+                onProjectsChange={fetchProjects}
+                showToast={showToast}
+              />
+            )}
+            {activeTab === "projects" && (
+              <AdminProjects
+                projects={projects}
+                onProjectsChange={fetchProjects}
+                workScopes={workScopes}
+                showToast={showToast}
+              />
+            )}
+            {activeTab === "workscopes" && <AdminWorkScopes showToast={showToast} />}
+            {activeTab === "homepage" && <AdminHomepage showToast={showToast} />}
+            {activeTab === "brandreview" && <AdminBrandReviewCards showToast={showToast} />}
+            {activeTab === "socials" && <AdminSocials showToast={showToast} />}
+            {activeTab === "bookings" && <AdminBookings showToast={showToast} />}
+            {activeTab === "team" && isSuperAdmin && (
+              <AdminTeamMembers showToast={showToast} currentUser={user} />
+            )}
+          </TabErrorBoundary>
         </main>
       </div>
     </div>
