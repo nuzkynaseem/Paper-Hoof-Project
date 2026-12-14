@@ -99,6 +99,10 @@
     grid-template-columns: 1fr;
     gap: 28px;
   }
+  .tilt-media {
+    transform: none !important;
+    isolation: isolate;
+  }
   .work-page-min {
     padding: 100px 0 var(--space-16);
   }

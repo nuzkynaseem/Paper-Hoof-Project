@@ -27,6 +27,7 @@ const DockTileMedia = ({ project }) => {
       url={useFallback ? fallback : primary}
       alt={`Paper Hoof Portfolio Case Study — ${project.name}`}
       className="w-full h-full object-cover"
+      preload="metadata"
       onError={() => {
         if (!useFallback && fallback && fallback !== primary) setUseFallback(true);
       }}

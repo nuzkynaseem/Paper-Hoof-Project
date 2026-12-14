@@ -202,7 +202,16 @@ export default function AdminProjects({ projects = [], onProjectsChange, workSco
           setUploads((prev) => (key in prev ? { ...prev, [key]: percent } : prev)),
       });
       applyUrl(data.url);
-      if (showToast) showToast("success", "File uploaded", file.name);
+      if (showToast) {
+        showToast("success", "File uploaded", file.name);
+        if (file.type?.startsWith("video/") && file.size > 35 * 1024 * 1024) {
+          showToast(
+            "info",
+            "Large Video Detected",
+            `"${file.name}" is ${(file.size / (1024 * 1024)).toFixed(0)} MB. For instant mobile loading, keep web videos under 25 MB (H.264 MP4 with Fast Start).`
+          );
+        }
+      }
       return data.url;
     } catch (err) {
       if (showToast) showToast("error", "Upload failed", err.message || "Failed to fetch");
@@ -218,7 +227,13 @@ export default function AdminProjects({ projects = [], onProjectsChange, workSco
 
   const handleFileUpload = (file, field) =>
     runUpload(`field:${field}`, file, (url) =>
-      setFormData((prev) => ({ ...prev, [field]: url }))
+      setFormData((prev) => ({
+        ...prev,
+        [field]: url,
+        ...(field === "heroMedia"
+          ? { heroMediaType: isVideoMedia(url) || file.type?.startsWith("video/") ? "video" : "image" }
+          : {}),
+      }))
     );
 
   const handleCompFileUpload = (file, index) =>

@@ -282,22 +282,10 @@ const ProjectCaseStudy = () => {
             return (
               <div key={comp.id || index} className="case-study-component-item">
                 {comp.type === "video" ? (
-                  <video
-                    src={getMediaUrl(comp.contentUrl)}
-                    autoPlay
-                    muted
-                    loop
-                    playsInline
-                    webkit-playsinline="true"
-                    x5-playsinline="true"
-                    disablePictureInPicture
-                    disableRemotePlayback
-                    onPause={(e) => {
-                      e.target.play().catch(() => {});
-                    }}
-                    preload="auto"
+                  <ProjectMedia
+                    url={comp.contentUrl}
+                    mediaType="video"
                     className="component-media-img"
-                    style={{ pointerEvents: "none", userSelect: "none" }}
                   />
                 ) : comp.type === "html" ? (
                   // The Interactive HTML block was retired. Any component still
